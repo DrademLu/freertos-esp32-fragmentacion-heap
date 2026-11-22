@@ -34,11 +34,41 @@ Imprime `heap_caps_print_heap_info(MALLOC_CAP_8BIT)` y una línea CSV `tick,etap
 | `huecos` | `free` de los bloques pares | `libre` sube unos 32 KB, pero `mayor` casi no cambia: **F sube** |
 | `liberado` | `free` del resto | Los huecos se fusionan y F vuelve al valor inicial |
 
-### Resultado en Wokwi
+### Resultado en Wokwi (22/11/2026)
 
+Evidencia: `logs/fase1_prueba.txt` y `docs/capturas/fase1_heap_info.png`.
+
+```
 Total interno=405988 B, total PSRAM=0 B
 tick,etapa,libre,mayor,minimo,F,hwm
 82,inicio,303844,172032,303844,0.434,2976
 86,reservados,238244,110592,238244,0.536,2976
 90,huecos,271044,110592,238244,0.592,2976
 93,liberado,303844,172032,238244,0.434,2976
+```
+
+Regiones del heap con `MALLOC_CAP_8BIT` (`heap_caps_print_heap_info`):
+
+| Región | Tamaño (B) | Libre al arrancar (B) |
+| --- | --- | --- |
+| `0x3FFAE6E0` | 6 432 | 948 |
+| `0x3FFE0440` | 15 072 | 14 656 |
+| `0x3FFE4350` | 113 840 | 112 968 |
+| `0x3FFB33A0` | 183 392 | 175 272 |
+| **Total** | | **303 844** (coincide con `libre`) |
+
+### Análisis
+
+| Etapa | Δ libre (B) | Δ mayor (B) | Interpretación |
+| --- | --- | --- | --- |
+| `reservados` | −65 600 | −61 440 | 65 600 = 16 × 4 100: cada bloque cuesta 4 096 B más 4 B de cabecera de TLSF. Casi todos los bloques salieron de la región grande |
+| `huecos` | +32 800 | **0** | Se liberaron 8 × 4 100 B, pero el bloque mayor no creció. Los huecos de 4 KB quedan separados por bloques ocupados y no se pueden unir: **fragmentación externa en miniatura** |
+| `liberado` | vuelve a 303 844 | vuelve a 172 032 | TLSF fusiona los bloques libres vecinos (*coalescing*) y el heap queda igual que al arrancar |
+
+Comprobaciones: `minimo` = 238 244 coincide con el `libre` más bajo. `hwm` = 2 976 B ≥ 512 B (C4). Solo hubo un `rst:` (el arranque normal) y ningún `Guru Meditation`. `Total PSRAM = 0 B`, como se esperaba.
+
+### Hallazgos que afectan al diseño (Fase 3)
+
+1. **F no parte de 0.** Al arrancar, F₀ = 1 − 172 032 / 303 844 = 0.434, solo porque el heap está dividido en cuatro regiones no contiguas. Por eso la tabla de "resultado esperado" del plan no puede usar "F = 0, sin fragmentar". **Propuesta:** reportar ΔF = F − F₀ y basar las conclusiones en `mayor` frente a X, como ya hacen la hipótesis y el criterio C1.
+2. **`mayor` está acotado por la región grande.** Al arrancar, el bloque mayor (172 032 B = 168 KiB) es menor que la memoria libre de esa región (175 272 B). La razón es que TLSF informa el tamaño que garantiza poder reservar, redondeado hacia abajo a su clase de tamaño. En consecuencia, X debe ser menor que 172 032 B. Si no, `malloc(X)` fallaría aun sin fragmentación y C1 no probaría nada.
+3. **El pool reduce el heap desde el arranque.** Los 24 KB del pool en `.bss` se restan de la DRAM antes de crear el heap. Como un solo firmware corre A y B, el pool existe también durante A, y ambos escenarios parten del mismo heap, unos 24 KB menor que el de esta prueba. Si se compilan por separado (`DEMO_ESCENARIO` = A o B), los puntos de partida ya no coinciden. Por eso A y B se comparan por su evolución respecto a su propio arranque (Δ), no por valores absolutos. Además, X se calibra con el firmware definitivo, no con los números de esta prueba.
