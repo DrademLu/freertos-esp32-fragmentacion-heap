@@ -115,27 +115,27 @@ class Analizador:
 
     # ------------------------------------------------------------------ criterios
     def c1(self):
-        """Reserva fallida en A con libre_reg >= X + M y huecos_reg >= M (diseno.md, 12.1)."""
+        """C1 vigente (rev. 27/11, diseno.md 12.3): criterio contrafactual exacto.
+        Una reserva de A falla por fragmentación si, con toda la memoria libre de la región
+        principal unida en un solo bloque, TLSF sí podría servirla:
+            FALLO  y  mayor < X <= fit_tlsf(libre_reg).
+        Se informa también el criterio anterior (margen M), solo como referencia."""
         a = [r for r in self.reservas if r[1] == "A"]
         if not a:
             return None, "sin líneas RESERVA de A"
         # r = (tick, esc, X, libre, mayor, libre_reg, huecos_reg, ok)
-        evid = [r for r in a if not r[7] and r[5] >= r[2] + MARGEN_M and r[6] >= MARGEN_M]
         fallos = [r for r in a if not r[7]]
-        sin_margen = [r for r in fallos if r not in evid]
-        mayor_min = min(r[4] for r in a)
-        huecos_max = max(r[6] for r in a)
-        libre_reg_min = min(r[5] for r in a)
-        detalle = (f"M={MARGEN_M} B. {len(a)} reservas en A, {len(fallos)} fallidas, "
-                   f"{len(evid)} cumplen libre_reg >= X+M y huecos_reg >= M "
-                   f"({len(sin_margen)} fallidas NO cuentan: sin margen, no prueban fragmentación). "
-                   f"mayor mín={mayor_min} B, libre_reg mín={libre_reg_min} B, "
-                   f"huecos_reg máx={huecos_max} B. Para calibrar: X debe quedar <= "
-                   f"libre_reg - M y hace falta huecos_reg >= M")
+        evid = [r for r in fallos if r[4] < r[2] <= fit_tlsf(r[5])]
+        por_capacidad = [r for r in fallos if r[2] > fit_tlsf(r[5])]
+        con_m = [r for r in fallos if r[5] >= r[2] + MARGEN_M and r[6] >= MARGEN_M]
+        detalle = (f"{len(a)} reservas en A, {len(fallos)} fallidas: {len(evid)} por fragmentación "
+                   f"(mayor < X <= fit(libre_reg)), {len(por_capacidad)} por capacidad "
+                   f"(X > fit(libre_reg)). huecos_reg máx={max(r[6] for r in a)} B. "
+                   f"[Referencia, criterio anterior con M={MARGEN_M} B: {len(con_m)} cumplen]")
         if evid:
             r = evid[0]
             detalle += (f". Evidencia: RESERVA tick={r[0]} X={r[2]} mayor={r[4]} "
-                        f"libre_reg={r[5]} huecos_reg={r[6]}")
+                        f"libre_reg={r[5]} (fit={fit_tlsf(r[5])}) huecos_reg={r[6]}")
         return bool(evid), detalle
 
     def c2(self):

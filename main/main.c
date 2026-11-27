@@ -40,7 +40,7 @@
 #define VIDA_LARGA_CICLOS       100     /* [D12] ciclos de un mensaje de vida larga */
 #define POOL_N                  24      /* [D5] bloques del pool                   */
 #define POOL_TAM_BLOQUE         1024    /* [D5] tamaño de cada bloque (B)          */
-#define X_RESERVA               120000  /* [D12] palanca 1: provisional, se calibra */
+#define X_RESERVA               112640  /* [D12] palanca 1: provisional, se calibra */
 #define DURACION_ESCENARIO_S    60      /* [D11] duración de cada escenario        */
 
 /* [D11] Escenarios a ejecutar: DEMO_A, DEMO_B o DEMO_AB (A y luego B). */

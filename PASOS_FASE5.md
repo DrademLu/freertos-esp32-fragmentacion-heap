@@ -1,5 +1,7 @@
 # Fase 5: calibración y mediciones (versión 2, 27/11/2026)
 
+> **Avance (27/11, tarde):** pasos 0 a 4 hechos. Se eligió la opción B; corridas finales `f5_final1` y `f5_final2` con X = 112 640: C1 a C5 CUMPLEN. Del paso 5, la IA ya regeneró las figuras, escribió `docs/fase5_resultados.md` y rellenó el informe y la presentación. **Queda:** la captura de Wokwi (paso 5) y el commit (paso 6).
+
 Objetivo: que A muestre fragmentación **real** (C1), que B siga intacto (C2 y C3) y que todo se repita entre corridas (C5). Las palancas se aplican **en el orden registrado** en `docs/diseno.md` (sección 9). Cada cambio va a la bitácora junto con el log que lo motivó.
 
 **Regla:** solo se cambian los `#define` de la sección 9 (`X_RESERVA`, `VIDA_LARGA_CADA`, `RETENCION_MAX`). Cualquier otro cambio, en el código o en los criterios, es un cambio de diseño: va con fecha a `diseno.md` y a la bitácora, **antes** de las corridas finales.

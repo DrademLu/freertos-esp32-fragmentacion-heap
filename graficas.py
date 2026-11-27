@@ -12,7 +12,7 @@ Uso:
 Figuras (PNG, 300 dpi, ancho de una columna IEEE):
   heap_mayor.png   bloque libre mayor en el tiempo, A y B, con X y las reservas
   heap_deltaf.png  ΔF = F − F0 en el tiempo, A y B
-  heap_huecos.png  huecos_reg en cada reserva grande, A y B, con el margen M
+  heap_huecos.png  huecos_reg en cada reserva grande, A y B; × = falló por fragmentación (C1)
 """
 
 import argparse
@@ -22,7 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from guardar_log import MARGEN_M, analizar_archivo
+from guardar_log import analizar_archivo, fit_tlsf
 
 # Paleta validada (dataviz, validate_palette.js: CVD ΔE 26.6, normal 35.2).
 # El naranja queda < 3:1 sobre blanco: por eso cada serie lleva etiqueta
@@ -114,26 +114,32 @@ def fig_deltaf(a, salida):
 
 
 def fig_huecos(a, salida):
-    fig, ax = plt.subplots(figsize=(ANCHO_COL, 2.0))
+    fig, ax = plt.subplots(figsize=(ANCHO_COL, 2.3))
     ancho = 0.4
     for k, (esc, color, rel) in enumerate((("A", AZUL, None), ("B", NARANJA, "////"))):
         res = [r for r in a.reservas if r[1] == esc]
         if not res:
             continue
-        if all(r[6] == 0 for r in res):
-            # Barras de altura 0: se nombra en el texto para que no parezca un dato faltante.
-            ax.annotate(f"Escenario {esc}: 0 B en todas las reservas", xy=(0.98, 0.62),
-                        xycoords="axes fraction", ha="right", fontsize=7)
+        # Barras de altura 0: se dice en la leyenda para que no parezca un dato faltante.
+        etiqueta = f"Escenario {esc}" + (" (0 B en todas)" if all(r[6] == 0 for r in res) else "")
         xs = [i + 1 + (k - 0.5) * ancho for i in range(len(res))]
         ax.bar(xs, [r[6] / 1024 for r in res], width=ancho - 0.05, color=color,
-               hatch=rel, edgecolor="white", linewidth=0.5, label=f"Escenario {esc}")
-    ax.axhline(MARGEN_M / 1024, color=TINTA, lw=0.8, ls=":")
-    ax.annotate(f"M = {MARGEN_M // 1024} KiB", xy=(0.5, MARGEN_M / 1024), xytext=(0, 3),
-                textcoords="offset points", fontsize=7)
+               hatch=rel, edgecolor="white", linewidth=0.5, label=etiqueta)
+    # C1 vigente (diseno.md 12.3): se marcan las reservas de A que fallaron por fragmentación,
+    # es decir, mayor < X <= fit(libre_reg). Ya no se dibuja el margen M (criterio anterior).
+    res_a = [r for r in a.reservas if r[1] == "A"]
+    frag = [(i + 1 - 0.5 * ancho, r[6] / 1024) for i, r in enumerate(res_a)
+            if not r[7] and r[4] < r[2] <= fit_tlsf(r[5])]
+    if frag:
+        xs_f, ys_f = zip(*frag)
+        ax.scatter(xs_f, [y + 0.35 for y in ys_f], marker="x", s=20, color=TINTA, linewidth=1.0,
+                   zorder=3, label="falló por fragmentación")
     ax.set_xlabel("Reserva grande (n.º, cada 5 s)")
     ax.set_ylabel("Huecos en la región (KiB)")
-    ax.legend(frameon=False, loc="upper right")
-    fig.tight_layout()
+    # Leyenda fuera del área de datos (debajo), para no tapar las barras.
+    fig.tight_layout(rect=(0, 0.14, 1, 1))
+    fig.legend(*ax.get_legend_handles_labels(), loc="lower center", ncol=3, frameon=False,
+               fontsize=6.5)
     fig.savefig(salida / "heap_huecos.png")
     plt.close(fig)
 

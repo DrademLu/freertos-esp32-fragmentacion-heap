@@ -116,7 +116,7 @@ Cada criterio se comprueba con el log, no con el código.
 
 | # | Criterio | Cómo se comprueba |
 | --- | --- | --- |
-| C1 | En A hay fragmentación externa demostrada | *(Rev. 27/11, sección 12)* Existe al menos una línea `RESERVA,...,A,...,FALLO` con `libre_reg ≥ X + M` y `huecos_reg ≥ M`, con M = 8192 B: la región principal tenía de sobra memoria suficiente, pero repartida en huecos. Versión original (22/11): `libre_reg > X > mayor` |
+| C1 | En A hay fragmentación externa demostrada | *(Rev. 27/11, sección 12.3)* Existe al menos una línea `RESERVA,...,A,...,FALLO` con `mayor < X ≤ fit(libre_reg)`, donde `fit()` es el redondeo de TLSF (`tlsf_fit_size`): con toda la memoria libre de la región unida, TLSF sí podría servir X, de modo que falló solo porque estaba dividida. Versiones anteriores: 22/11 `libre_reg > X > mayor`; 27/11 margen M = 8192 B (sección 12.1) |
 | C2 | En B el heap no cambia por el flujo de mensajes | En el CSV de B, `mayor` y `libre` no bajan en 60 s respecto a la línea `inicio` de B. Se toleran solo las muestras tomadas mientras `tReservaGrande` retiene X, que se identifican por el tick de su línea `RESERVA` |
 | C3 | En B no hay fallos | `fallos = 0` y `perdidos = 0` en el `RESUMEN` de B |
 | C4 | Ninguna pila está al límite | `hwm_min ≥ 512 B` en ambos escenarios |
@@ -217,4 +217,23 @@ Así, si la región tenía al menos 8 KB más de lo pedido y al menos 8 KB repar
 **Corrección:** C5 exige además que dos corridas con los mismos parámetros produzcan la **misma secuencia de líneas `RESERVA`** (`libre`, `mayor`, `libre_reg`, `huecos_reg` y el resultado) y la **misma serie del monitor**, ticks incluidos. Las dos corridas de la Fase 4 ya lo cumplen: los 120 renglones del monitor y las 24 líneas `RESERVA` coinciden byte a byte.
 
 **Alcance, para la discusión:** la igualdad exacta es posible porque Wokwi es determinista: misma entrada, misma intercalación de tareas. En un ESP32 real, la temporización entre núcleos y las interrupciones variarían la intercalación, y con ella las direcciones exactas. Lo reproducible en hardware sería la tendencia (`huecos_reg` y fallos), no cada valor.
+
+### 12.3 C1 contrafactual exacto (decisión del estudiante, 27/11/2026)
+
+**Motivo.** Con las tres palancas registradas aplicadas (`VIDA_LARGA_CADA` = 16, `RETENCION_MAX` = 16), `huecos_reg` llegó como máximo a 4 892 B. El margen M = 8192 B de la sección 12.1 resultó inalcanzable y ya no quedaban palancas (bitácora, Entrada 5). Se evaluaron tres opciones (`PASOS_FASE5.md`, paso 3): A, resultado negativo; B, criterio contrafactual; C, una palanca de carga nueva. El estudiante eligió la **B**.
+
+**Criterio.** Una reserva de X falla por fragmentación cuando
+
+```
+FALLO  y  mayor < X ≤ fit(libre_reg)
+```
+
+`fit()` replica `tlsf_fit_size()` (`components/heap/tlsf/tlsf.c:246`): redondea hacia abajo al intervalo de la subclase, igual a 2^⌊log₂ tamaño⌋ / 16, porque `sl_index_count = 16` en regiones de hasta 256 KiB (`tlsf.c:45-50`). Entre 64 y 128 KiB el intervalo es de 4 096 B. Si toda la memoria libre de la región estuviera en un solo bloque, TLSF garantizaría `fit(libre_reg)` ≥ X y la reserva tendría éxito. Como falló, la causa es la división de esa memoria en huecos.
+
+**Por qué no es un ajuste a los datos.**
+1. El criterio se deduce del código fuente del asignador, no de los valores medidos. M = 8192 B era un margen de seguridad elegido a mano (dos subclases).
+2. Rechaza el falso positivo de la Fase 4: en la línea de tick 35091, `fit(121696)` = 118 784 < X = 120 000.
+3. Se aplica igual a todas las corridas. Sin palancas, con X en su mejor valor, solo 1 de 12 reservas fallaría por fragmentación; con vida larga y R = 8, 6 de 12; con vida larga y R = 16, 9 de 12.
+
+**Transparencia.** Este cambio se decidió después de ver datos y se declara así en la metodología del informe y en la bitácora. La fragmentación que demuestra es pequeña (huecos ≤ 4.9 KB), pero suficiente para impedir una reserva grande cuando la región tiene un margen estrecho. Esa es la situación típica de un ESP32 con poca DRAM libre.
 

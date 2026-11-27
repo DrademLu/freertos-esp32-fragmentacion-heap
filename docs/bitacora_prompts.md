@@ -161,7 +161,8 @@ Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 | `20261127_111057` | f5_vl16_r16_obs | R=8, **VL=0** | **No**: no se recompiló | — | — | — | — |
 | `20261127_111558` | f5_vl16_r16_obs | R=16, VL=16 | **No**: incompleto | — | — | — | — |
 | `20261127_111609` | f5_vl16_r16_obs | X=120000, R=16, VL=16 | Sí | 4 892 B | 12/12, todos por capacidad (`libre_reg` < X) | **9/12** con X entre 111 104 y 114 688 B | Palancas agotadas → decisión (paso 3) |
-| _pendiente_ | f5_vl16_r8 | R=8, VL=16 | | | | | |
+| `20261127_112924` | f5_vl16_r8 | X=120000, R=8, VL=16 | Sí | 3 660 B | 12/12, todos por capacidad | 6/12 con X entre 115 200 y 118 784 B | Palanca 3 (ya medida en `111609`) |
+| `20261127_114439` / `114838` | f5_final1 / f5_final2 | **X=112640**, R=16, VL=16 | Sí | 4 892 B | 9/12, **los 9 por fragmentación** | — (C1 vigente) | Corridas finales: C1 a C5 CUMPLEN |
 
 **Error de procedimiento (no de la IA):** dos corridas etiquetadas como de vida larga se ejecutaron con el binario anterior, sin recompilar o sin reiniciar Wokwi. Lo detectó la IA al leer la línea de parámetros de cada log; el log `110540` es idéntico byte a byte al de la Fase 4.
 
@@ -177,7 +178,15 @@ Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 - En `tlsf.c:45-50` (ESP-IDF v6.0): `sl_index_count = 16` para regiones de hasta 256 KiB. Por tanto, entre 64 y 128 KiB la subclase mide 65 536 / 16 = **4 096 B**, lo que coincide con todos los valores medidos (121 696 → 118 784; 113 704 → 110 592).
 - `fit_tlsf()` en `guardar_log.py` replica `tlsf_fit_size()`. El criterio contrafactual (`FALLO` con `mayor < X ≤ fit(libre_reg)`) **rechaza** el falso positivo de la Fase 4 (tick 35091: `fit(121696)` = 118 784 < X).
 
-**Pendiente del estudiante:** elegir la opción A, B o C del paso 3 de `PASOS_FASE5.md` (la IA recomienda B), hacer el commit de la Fase 4 y la corrida `f5_vl16_r8`.
+**Decisión del estudiante:** opción **B** (C1 contrafactual exacto). La aplicó al correr las finales con X = 112 640 B, el valor sugerido para esa opción, y la IA la formalizó el 27/11 en `diseno.md` (sección 12.3 y fila C1) y en `guardar_log.py` (función `c1`). El criterio anterior con M se sigue informando como referencia. El commit de la Fase 4 se hizo (`410a42f`) y los logs inválidos se movieron a `logs/descartados/`.
+
+**Lo que hizo la IA a continuación (paso 5):**
+- Regeneró las tres figuras con `f5_final1`. En `heap_huecos.png` quitó el umbral M, que ya no es el criterio, y marcó con × los fallos por fragmentación. La primera versión tenía la leyenda encima de las barras; se corrigió al revisar la imagen.
+- Escribió `docs/fase5_resultados.md`.
+- Rellenó todos los `\pend{}` del informe. Agregó la ecuación del criterio contrafactual a la metodología, con la declaración de que se adoptó después de ver los datos, y recortó el resumen a 246 palabras.
+- Completó los [F5] de la presentación.
+
+**Observación para la discusión:** con el criterio contrafactual, incluso la corrida sin palancas tiene 1 fallo atribuible a la fragmentación (tick 50091 de f4). Por eso C1 por sí solo no mide cuánta fragmentación hay: el dato que lo cuantifica es el recuento 1 → 6 → 9 de 12.
 
 ## Entradas siguientes
 
