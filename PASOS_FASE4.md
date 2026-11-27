@@ -142,7 +142,7 @@ Select-String -Path logs\build_fase4.txt -Pattern "warning:" | Measure-Object
 | --- | --- | --- |
 | 1 | Encabezado y `Heap summary` | [ ] Cuatro regiones. La región `0x3FFB...` (principal) es unos 24 KB **más chica** que en la Fase 1 (183 392 B) porque ahora el pool está en `.bss` |
 | 2 | `ESCENARIO,A,inicio,...` | [ ] Anotar `mayor` y F₀ de A |
-| 3 | `SEMILLA,12345,suma100,...` | [ ] Anotar el valor |
+| 3 | `SEMILLA,12345,suma100,...` | [ ] Debe ser **52374** (valor calculado de antemano) |
 | 4 | CSV cada segundo | [ ] 60 líneas de A aprox. `perdidos` = 0 y `hwm` ≥ 512 |
 | 5 | `RESERVA,...,A,...` cada 5 s | [ ] 12 líneas aprox. Con X provisional = 120 000 lo normal es `OK`. **Que aún no falle no es un error**: se calibra en la Fase 5. Anotar el `mayor` mínimo y el `huecos_reg` máximo |
 | 6 | `LIMPIEZA,A,...` | [ ] `libre` y `mayor` vuelven a valores parecidos a los de `ESCENARIO,A,inicio`, o mayores porque las pilas de A ya se liberaron. Si quedan muy por debajo, hay una fuga |

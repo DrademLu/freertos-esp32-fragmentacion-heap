@@ -1,0 +1,56 @@
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> $p = "main\main.c"
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "delay\(|Serial\.|setup\(|loop\(|rand\(|srand\("
+
+main\main.c:156:/* [D3] LCG propio de 32 bits (no rand(): sin semilla fija las corridas no se
+main\main.c:531:    vTaskDelay(pdMS_TO_TICKS(200));
+main\main.c:581:    vTaskDelay(pdMS_TO_TICKS(DURACION_ESCENARIO_S * 1000));
+
+
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "taskENTER_CRITICAL\(\)"
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "esp_get_free_heap_size|heap_[1-5]|configTOTAL_HEAP_SIZE"
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "\* *4\b|sizeof\(StackType_t\)"
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "malloc\(" -Context 0,3
+
+> main\main.c:6: *   - Escenario A: cada mensaje se reserva con malloc() de su tamaño exacto
+  main\main.c:7: *     y se libera con free() -> el heap se fragmenta.
+  main\main.c:8: *   - Escenario B: cada mensaje usa un bloque fijo de un pool estático en
+  main\main.c:9: *     .bss -> el heap no cambia.
+> main\main.c:125:    volatile uint32_t fallos;         /* tReservaGrande: malloc(X) == NULL        */
+  main\main.c:126:    volatile uint32_t perdidos;       /* tProductor: sin memoria o cola llena     */
+  main\main.c:127:    volatile uint32_t desbordes_ret;  /* tConsumidor: arreglo de retenidos lleno  */
+  main\main.c:128:    volatile size_t   mayor_min_res;  /* tReservaGrande: mínimo de 'mayor'        */
+> main\main.c:240:            msg = malloc(tam);
+  main\main.c:241:            if (msg == NULL) {
+  main\main.c:242:                s_stats.perdidos++;   /* [D6] sin memoria: se descarta y se sigue */
+  main\main.c:243:            }
+> main\main.c:396:        /* [D9] Medición justo ANTES de malloc(X). */
+  main\main.c:397:        uint32_t tick = (uint32_t) xTaskGetTickCount();
+  main\main.c:398:        size_t libre = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+  main\main.c:399:        size_t mayor = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+> main\main.c:419:        uint8_t *buf = malloc(X_RESERVA);
+  main\main.c:420:        bool ok = (buf != NULL);
+  main\main.c:421:        if (ok) {
+  main\main.c:422:            /* Se usa y se libera de inmediato: así la sonda retiene X el menor
+
+
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "free\(" -Context 2,0
+
+  main\main.c:5: * se ejecuta dos veces:
+  main\main.c:6: *   - Escenario A: cada mensaje se reserva con malloc() de su tamaño exacto
+> main\main.c:7: *     y se libera con free() -> el heap se fragmenta.
+  main\main.c:176:/* Devuelve un mensaje a su origen. La decisión se toma por la DIRECCIÓN del
+  main\main.c:177: * puntero, no por el escenario: un bloque del pool jamás puede llegar a
+> main\main.c:178: * free(), que corrompería el heap. */
+  main\main.c:187:        (void) ok;
+  main\main.c:188:    } else {
+> main\main.c:189:        free(p);   /* escenario A: memoria dinámica */
+  main\main.c:423:             * tiempo posible y casi nunca coincide con una muestra de tMonitor. */
+  main\main.c:424:            memset(buf, 0xA5, X_RESERVA);
+> main\main.c:425:            free(buf);
+
+
+PS C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap> Select-String -Path $p -Pattern "printf" | Select-String -Pattern "%d|%ld|%u"
+
+main\main.c:433:        printf("RESERVA,%" PRIu32 ",%c,%u,%zu,%zu,%zu,%zu,%s\n",
+main\main.c:564:    printf("SEMILLA,%u,suma100,%" PRIu32 "\n", (unsigned) SEMILLA, suma100);
+main\main.c:623:    printf("ESP-IDF %s | X_RESERVA=%u R=%d VIDA_LARGA_CADA=%d VIDA_LARGA_CICLOS=%d "

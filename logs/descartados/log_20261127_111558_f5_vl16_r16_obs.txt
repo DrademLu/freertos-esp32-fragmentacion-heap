@@ -1,0 +1,84 @@
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15848
+load:0x40080400,len:3920
+entry 0x40080644
+I (12) boot: ESP-IDF v6.0 2nd stage bootloader
+I (13) boot: compile time Nov 21 2026 20:56:01
+I (13) boot: Multicore bootloader
+I (14) boot: chip revision: v3.0
+I (16) boot.esp32: SPI Speed      : 40MHz
+I (19) boot.esp32: SPI Mode       : DIO
+I (23) boot.esp32: SPI Flash Size : 2MB
+I (26) boot: Enabling RNG early entropy source...
+I (31) boot: Partition Table:
+I (33) boot: ## Label            Usage          Type ST Offset   Length
+I (40) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (46) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (53) boot:  2 factory          factory app      00 00 00010000 00100000
+I (60) boot: End of partition table
+I (63) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=08b50h ( 35664) map
+I (117) esp_image: segment 1: paddr=00018b78 vaddr=3ffb0000 size=029fch ( 10748) load
+I (135) esp_image: segment 2: paddr=0001b57c vaddr=40080000 size=04a9ch ( 19100) load
+I (165) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=0d3e4h ( 54244) map
+I (237) esp_image: segment 4: paddr=0002d40c vaddr=40084a9c size=06090h ( 24720) load
+I (276) esp_image: segment 5: paddr=000334a4 vaddr=50000000 size=00028h (    40) load
+I (295) boot: Loaded app from partition at offset 0x10000
+I (296) boot: Disabling RNG early entropy source...
+I (310) cpu_start: Multicore app
+I (156) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (157) cpu_start: Pro cpu start user code
+I (157) cpu_start: cpu freq: 160000000 Hz
+I (159) app_init: Application information:
+I (162) app_init: Project name:     demo_heap
+I (166) app_init: App version:      4ae7b33-dirty
+I (171) app_init: Compile time:     Nov 22 2026 14:41:31
+I (176) app_init: ELF file SHA256:  75505d882...
+I (180) app_init: ESP-IDF:          v6.0
+I (184) efuse_init: Min chip rev:     v0.0
+I (188) efuse_init: Max chip rev:     v3.99 
+I (192) efuse_init: Chip rev:         v3.0
+I (196) heap_init: Initializing. RAM available for dynamic allocation:
+I (202) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (207) heap_init: At 3FFBC760 len 000238A0 (142 KiB): DRAM
+I (212) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (218) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (223) heap_init: At 4008AB2C len 000154D4 (85 KiB): IRAM
+I (230) spi_flash: detected chip: winbond
+I (232) spi_flash: flash io: dio
+I (237) main_task: Started on CPU0
+I (239) main_task: Calling app_main()
+
+== Proyecto final RTOS, tema 3: fragmentacion del heap ==
+ESP-IDF v6.0 | X_RESERVA=120000 R=16 VIDA_LARGA_CADA=16 VIDA_LARGA_CICLOS=100 POOL=24x1024 PERIODO=50 ms DURACION=60 s
+Heap summary for capabilities 0x00000004:
+  At 0x3ffae6e0 len 6432 free 948 allocated 4980 min_free 948
+    largest_free_block 896 alloc_blocks 31 free_blocks 1 total_blocks 32
+  At 0x3ffe0440 len 15072 free 14656 allocated 0 min_free 14656
+    largest_free_block 14336 alloc_blocks 0 free_blocks 1 total_blocks 1
+  At 0x3ffe4350 len 113840 free 112968 allocated 0 min_free 112968
+    largest_free_block 110592 alloc_blocks 0 free_blocks 1 total_blocks 1
+  At 0x3ffbc760 len 145568 free 137448 allocated 7168 min_free 137448
+    largest_free_block 131072 alloc_blocks 3 free_blocks 1 total_blocks 4
+  Totals:
+    free 266020 allocated 12148 min_free 266020 largest_free_block 131072
+SEMILLA,12345,suma100,52374
+ESCENARIO,A,inicio,253284,122880,0.515
+tick,escenario,libre,mayor,minimo,F,fallos,perdidos,hwm
+
+===== RESUMEN DE VERIFICACION (docs/diseno.md, sección 8) =====
+Archivo(s): C:\Users\andsi\Escritorio\U\Maestria\07-DisenoElectronico\Final\demo_heap\logs\log_20261127_111558_f5_vl16_r16_obs.txt
+Demo completa (FIN DE LA DEMO): NO; arranques/fallos (rst: o Guru Meditation): 1 (1 = arranque normal)
+Heap al arrancar: libre=266020 B, mayor=131072 B
+Inicio A: libre=253284 B, mayor=122880 B, F0=0.515
+C1 SIN DATOS: sin líneas RESERVA de A
+C2 SIN DATOS: sin línea ESCENARIO,B,inicio
+C3 SIN DATOS: sin RESUMEN de B
+C4 SIN DATOS: sin líneas RESUMEN
+C5 SIN DATOS: suma100=[52374] (para C5 hay que comparar dos corridas: --analizar log1 log2)
+C6 se comprueba aparte: compilación sin advertencias y búsqueda de palabras clave.

@@ -116,11 +116,11 @@ Cada criterio se comprueba con el log, no con el código.
 
 | # | Criterio | Cómo se comprueba |
 | --- | --- | --- |
-| C1 | En A hay fragmentación externa demostrada | Existe al menos una línea `RESERVA,...,A,...,FALLO` con `libre_reg > X > mayor`: la región principal tenía memoria suficiente, pero repartida en huecos |
+| C1 | En A hay fragmentación externa demostrada | *(Rev. 27/11, sección 12)* Existe al menos una línea `RESERVA,...,A,...,FALLO` con `libre_reg ≥ X + M` y `huecos_reg ≥ M`, con M = 8192 B: la región principal tenía de sobra memoria suficiente, pero repartida en huecos. Versión original (22/11): `libre_reg > X > mayor` |
 | C2 | En B el heap no cambia por el flujo de mensajes | En el CSV de B, `mayor` y `libre` no bajan en 60 s respecto a la línea `inicio` de B. Se toleran solo las muestras tomadas mientras `tReservaGrande` retiene X, que se identifican por el tick de su línea `RESERVA` |
 | C3 | En B no hay fallos | `fallos = 0` y `perdidos = 0` en el `RESUMEN` de B |
 | C4 | Ninguna pila está al límite | `hwm_min ≥ 512 B` en ambos escenarios |
-| C5 | El log es reproducible | Dos corridas seguidas dan el mismo `SEMILLA,...,suma100` |
+| C5 | El log es reproducible | *(Rev. 27/11, sección 12)* Dos corridas seguidas con los mismos parámetros dan el mismo `SEMILLA,...,suma100` **y** la misma secuencia completa de líneas `RESERVA` y de líneas CSV del monitor (incluidos los ticks). Versión original (22/11): solo `suma100` |
 | C6 | El código cumple las reglas del proyecto | Compila con ESP-IDF sin advertencias. La búsqueda de palabras clave no encuentra `delay(`, `Serial.`, `setup(`, `malloc` sin comprobar `NULL`, `free` de un bloque del pool ni `taskENTER_CRITICAL()` sin argumento |
 
 Orden de verificación, como en clase: primero el comportamiento en Wokwi (C1 a C5) y después la revisión del código (C6).
@@ -190,3 +190,31 @@ Así, C1 tal como está escrito no distingue entre la fragmentación provocada y
 4. **D4:** mantener **R = 8** como valor inicial, el del plan. R no es lo que acerca la demo al análisis solicitado; lo que la acerca es medir por región (punto 1) y los mensajes de vida larga (punto 3).
 
 Las filas D4, D9 y D12 de la sección 0 registran este cambio.
+
+## 12. Revisiones posteriores al registro (27/11/2026)
+
+El diseño se registró el 22/11 (commit `4ae7b33`). Las corridas de la Fase 4 (`logs/log_20261122_150943_f4_prueba1.txt` y `log_20261122_152229_f4_prueba2.txt`) mostraron dos defectos de los criterios. Ambos se corrigieron **antes** de calibrar, con aprobación del estudiante (bitácora, Entrada 4). No cambia ninguna tarea, recurso ni parámetro: solo cómo se juzga la evidencia.
+
+### 12.1 C1 exige un margen M = 8192 B
+
+**Defecto:** la línea `RESERVA,35091,A,120000,249680,118784,121696,0,FALLO` cumplía el C1 original (`libre_reg > X > mayor`) con `huecos_reg = 0`, es decir, sin fragmentación. Dos efectos ajenos a los huecos bastan para que falle una reserva:
+
+1. **Región casi llena:** con X = 120 000 B, a la región solo le sobraban unos pocos KB.
+2. **Redondeo de TLSF:** `heap_caps_get_largest_free_block` devuelve `tlsf_fit_size()` (`components/heap/multi_heap.c:434`), el tamaño que TLSF garantiza reservar, redondeado hacia abajo a su subclase: 4096 B entre 64 y 128 KiB (`tlsf.c:246`, "because it's GoodFit, allocable size is one range lower"). Un bloque libre algo mayor que X, pero de la misma subclase, no sirve.
+
+**Corrección:** se exige un margen M = 8192 B, que equivale a dos subclases de TLSF y a 8 mensajes del tamaño máximo:
+
+```
+C1:  RESERVA de A con FALLO,  libre_reg ≥ X + M  y  huecos_reg ≥ M
+```
+
+Así, si la región tenía al menos 8 KB más de lo pedido y al menos 8 KB repartidos en huecos, la reserva no falló por capacidad ni por redondeo, sino porque la memoria libre estaba dividida.
+
+### 12.2 C5 compara el comportamiento completo, no solo la semilla
+
+**Defecto:** `suma100` se calcula con un LCG aparte, así que vale 52 374 en cualquier corrida. Prueba que la semilla es fija, pero no que el heap se comporte igual.
+
+**Corrección:** C5 exige además que dos corridas con los mismos parámetros produzcan la **misma secuencia de líneas `RESERVA`** (`libre`, `mayor`, `libre_reg`, `huecos_reg` y el resultado) y la **misma serie del monitor**, ticks incluidos. Las dos corridas de la Fase 4 ya lo cumplen: los 120 renglones del monitor y las 24 líneas `RESERVA` coinciden byte a byte.
+
+**Alcance, para la discusión:** la igualdad exacta es posible porque Wokwi es determinista: misma entrada, misma intercalación de tareas. En un ESP32 real, la temporización entre núcleos y las interrupciones variarían la intercalación, y con ella las direcciones exactas. Lo reproducible en hardware sería la tendencia (`huecos_reg` y fallos), no cada valor.
+

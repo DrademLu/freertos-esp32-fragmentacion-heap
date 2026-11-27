@@ -48,6 +48,137 @@ Herramienta: Claude Code (modelo Claude Opus 5.5) en VS Code. Cada entrada regis
 
 Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 
+## Entrada 3 — Fase 4: código de la demostración (22/11/2026)
+
+**Prompt:** la especificación del paso 1 de `PASOS_FASE4.md`, pegada tal cual y sin cambios en la misma conversación de Claude Code (no en una nueva, como recomendaba la guía de la fase).
+
+**Comprobación previa de la IA:** antes de generar código verificó que el diseño estaba registrado (commit `4ae7b33`, 22/11 14:35, ya subido) y leyó `docs/diseno.md` completo. También comprobó en el código fuente de ESP-IDF v6.0 que `heap_caps_walk` y `xTaskCreateStaticPinnedToCore` existen, que `StackType_t` es `uint8_t` (3072 elementos = 3072 B) y que `heap_caps_walk` mantiene el heap bloqueado mientras llama al *callback*.
+
+**Qué entregó la IA:**
+- `main/main.c`: sustituye la prueba de la Fase 1.
+- `guardar_log.py`: captura, CSV y comprobación de C1 a C5. La IA lo probó con un log sintético.
+- `sdkconfig.defaults` sin cambios: no hizo falta ninguna opción más.
+
+**Compilación:** 0 advertencias.
+
+**Ambigüedades del diseño y cómo las resolvió la IA** (el estudiante debe revisarlas: aceptar o pedir cambio):
+
+| # | Ambigüedad o desviación | Resolución de la IA | Por qué |
+| --- | --- | --- | --- |
+| 1 | La sección 2 define `huecos_reg = libre_reg − mayor_reg`, pero la 11.4 dice `libre_reg − mayor` | Usó `mayor_reg` (sección 2 y especificación) | Así `huecos_reg` solo depende de la región principal |
+| 2 | La especificación pide imprimir en el `RESUMEN` el contador de retenidos desbordados, pero el formato de la sección 5 no tiene ese campo | Lo agregó como **último** campo: `RESUMEN,esc,mayor_min,F_max,fallos,perdidos,hwm_min,desbordes_ret` | Los seis primeros campos conservan la posición del diseño |
+| 3 | La sección 5 dice que el `RESUMEN` se imprime al cierre de cada escenario; la sección 6 dice que los dos se imprimen al final | Imprime los dos al final, antes de `FIN DE LA DEMO` | Cumple las dos lecturas |
+| 4 | `DEMO_ESCENARIO` con los valores `A`, `B` o `AB` obligaría a definir macros llamadas `A` y `B`, que chocan con cualquier identificador | Usó `DEMO_A`, `DEMO_B` y `DEMO_AB` | Evita colisiones de nombres |
+| 5 | Si `qMensajes` está llena, el productor no tiene dónde dejar el mensaje (caso no previsto en el diseño) | Libera el mensaje y lo cuenta en `perdidos` | No debería ocurrir: el consumidor tiene prioridad 4 y la cola, 32 huecos. Si ocurre, C3 lo detecta |
+| 6 | El diseño dice "se borran las tareas" | Cada tarea anota su `hwm`, avisa por el *event group* y se suspende; `app_main` las borra cuando todas confirmaron | Si una tarea se borrara a sí misma, `tMonitor` podría consultar la pila de una tarea ya borrada |
+| 7 | La primera línea del log agrega los parámetros (`X_RESERVA`, `R`, `VIDA_LARGA_*`, pool, periodo, duración) | Añadido a la línea de encabezado | Cada log de calibración queda autodescrito |
+
+**Observaciones de la IA sobre el diseño** (para la Fase 5 y la discusión; no se cambió nada):
+
+1. **La estimación de la sección 4 era optimista.** El mapa del enlazador muestra que `_heap_start` pasó de `0x3FFB33A0` a `0x3FFBC760`: la región principal pierde 37 824 B, no 24 KB. Son el pool (24 576 B), las pilas estáticas de B (D8: 4 × 3072 = 12 288 B), los TCB (400 B) y las colas. La región principal queda en unos 145.5 KB. En A, además, las cuatro pilas dinámicas salen del heap. X = 120 000 B sigue estando por debajo, pero el margen es menor de lo previsto. Se confirma con `ESCENARIO,A,inicio` y `ESCENARIO,B,inicio`.
+2. **C5, tal como está especificado, es trivial.** `suma100` se calcula con un LCG aparte, así que siempre da 52 374 (valor calculado por la IA). Prueba que la semilla es fija, pero no que el flujo real se repita. Una prueba más fuerte sería comparar la secuencia de líneas `RESERVA` entre dos corridas, aunque esas líneas pueden variar por la temporización entre núcleos. Conviene decidirlo antes de escribir la metodología.
+3. **El tamaño y la retención están correlacionados.** El productor y el consumidor usan el mismo LCG con la misma semilla. El mensaje k tiene tamaño `32 + v_k % 993` y retención `1 + v_k % 8`, con el mismo valor `v_k`. Primeros valores: tamaños 376, 123, 873, 928, 91 y retenciones 2, 5, 5, 2, 8. Estadísticamente la dependencia es débil (993 y 8 son coprimos), pero conviene mencionarla o usar una semilla distinta en el consumidor.
+
+**Verificación (22/11/2026):**
+
+- **Compilación:** 0 advertencias (C6, primera parte).
+- **Corridas en Wokwi:** se usan `log_20261122_150943_f4_prueba1.txt` y `log_20261122_152229_f4_prueba2.txt`, que están completas: llegan a `FIN DE LA DEMO`, con un solo `rst:` y ningún `Guru Meditation`. Se descartan `log_20261122_150909_f4_prueba1.txt` y `log_20261122_152144_f4_prueba2.txt` porque están incompletas: la captura se detuvo antes del final.
+- **Resumen de `guardar_log.py --analizar` sobre las dos corridas completas:**
+
+| Medida | A | B |
+| --- | --- | --- |
+| Heap al arrancar (libre / mayor) | 266 020 / 131 072 B | — |
+| Inicio del escenario (libre / mayor / F₀) | 253 284 / 122 880 B / 0.515 | 266 020 / 131 072 B / 0.507 |
+| `mayor` mínimo | 118 784 B | 131 072 B (constante) |
+| `huecos_reg` máximo | 2 560 B | — |
+| Reservas grandes fallidas | 10 de 12 | 0 de 12 |
+| `perdidos` | 0 | 0 |
+| `hwm_min` | 2 060 B | 1 996 B |
+| `LIMPIEZA,A` | 266 020 / 131 072 B: igual al arranque, 0 B perdidos | — |
+| `SEMILLA,suma100` | 52 374 en las dos corridas (el valor previsto) | 52 374 |
+
+  Según el script, C1 a C5 dan "CUMPLE". **Pero C1 es un falso positivo** (error 2 de la tabla siguiente).
+
+- **Checklist de palabras clave (paso 5),** ejecutado por el estudiante (`logs/SalidaCOmparacionmanual.txt`):
+  - `taskENTER_CRITICAL()`, `esp_get_free_heap_size`, `heap_1` a `heap_5`, `configTOTAL_HEAP_SIZE`, pila en palabras (`* 4`): ninguna coincidencia.
+  - `malloc(`: las dos llamadas reales (líneas 240 y 419) van seguidas de la comprobación de `NULL`; las demás coincidencias son comentarios.
+  - `free(`: solo en la línea 189 (rama que no es del pool, dentro de `liberar_mensaje`) y en la 425 (búfer X); el resto son comentarios.
+  - `printf` con `%u` o `%d`: los `%u` llevan conversión explícita (`(unsigned)`) y los `%d` reciben macros enteras.
+  - `delay(` y `rand(`: solo falsos positivos (ver error 1).
+- **Revisión manual (paso 5):** el estudiante confirmó los seis puntos:
+  - el *callback* sin `printf` ni `malloc`;
+  - la región elegida por `end − start`;
+  - prioridades, núcleos y periodos iguales a la sección 3;
+  - `xTaskCreateStaticPinnedToCore` en B;
+  - las etiquetas `[Dn]` en su sitio;
+  - periodos fijos.
+
+  Matices que añadió la IA a esa revisión: errores 3 y 4.
+
+**Errores de la IA detectados:**
+
+| # | Error | Cómo se detectó | Por qué está mal | Corrección |
+| --- | --- | --- | --- | --- |
+| 1 | Los patrones del checklist de `PASOS_FASE4.md` (generado por la IA) dan falsos positivos: `delay\(` coincide con `vTaskDelay(` (líneas 531 y 581) y `rand\(` con un comentario (línea 156) | Salida del checklist ejecutado por el estudiante | Un checklist con falsos positivos obliga a revisar a mano y puede esconder un `delay(` real de Arduino entre los `vTaskDelay` | Usar patrones con límite de palabra, `(?<![A-Za-z_])delay\(` y `(?<![A-Za-z_])s?rand\(`, y descartar los comentarios. Se comprobó a mano que los dos `vTaskDelay` son esperas únicas, no periodos (`defensa_codigo.md`, sección 10) |
+| 2 | **C1 da un falso positivo** con los criterios que la propia IA formuló. `RESERVA,35091,A,120000,249680,118784,121696,0,FALLO` cumple `libre_reg > X > mayor` con **`huecos_reg = 0`**: no hay fragmentación. Además, en las 10 reservas fallidas `huecos_reg` ≤ 2 560 B y `libre_reg − X` ≤ 3 716 B | La IA revisó una por una las líneas `RESERVA` de los logs del estudiante después de que el script diera "CUMPLE" | `mayor` (`heap_caps_get_largest_free_block`) es el tamaño que TLSF **garantiza** reservar, redondeado hacia abajo a su subclase de 4 KiB (verificado en `multi_heap.c:434` y en `tlsf_fit_size`, `tlsf.c:246`). Con X = 120 000 B la región principal (unos 123 KB libres durante A) está casi llena: la reserva falla por falta de capacidad y por el redondeo de TLSF, no por huecos. El criterio no exigía margen frente a ninguno de los dos efectos | **Pendiente (Fase 5), a decidir por el estudiante.** Propuesta: exigir en C1 un margen M (por ejemplo, 8 KiB, mayor que la subclase de TLSF y que cualquier mensaje), es decir, `libre_reg ≥ X + M` y `huecos_reg ≥ M`. Luego aplicar las palancas en el orden registrado: bajar X dentro de la ventana y, como con R = 8 los huecos no pasan de 2.5 KB, activar los mensajes de vida larga. Actualizar `guardar_log.py` para que C1 aplique ese margen |
+| 3 | La estimación de la sección 4 del diseño (bloque mayor de B ≈ 147 KB) solo restó el pool y omitió las pilas estáticas de D8 (12 KB) y los TCB | Mapa del enlazador (`_heap_start` = `0x3FFBC760`) y `ESCENARIO,B,inicio` = 131 072 B | Con el margen sobrestimado, X = 120 000 quedó casi en el límite de la región, lo que contribuyó al error 2 | Ya registrado como observación 1; la calibración de la Fase 5 usa los valores medidos, no la estimación |
+| 4 | Las etiquetas `[D1]` y `[D13]` no aparecen en el código | Conteo de etiquetas en `main.c` | D13 (versión de ESP-IDF) no tiene una línea de código propia. D1 (métrica) sí la tiene: `indice_f` y el cálculo de la región principal en `tReservaGrande` | Agregar el comentario `[D1]` en `indice_f` y en el cálculo de `libre_reg` / `huecos_reg` (solo comentarios; no cambia el binario). Anotar que D13 se aplica en el entorno, no en el código |
+| 5 | La revisión manual pedía "periodos con `xTaskDelayUntil`", pero la sonda y el monitor usan `esperar_periodo` (`xEventGroupWaitBits` con un instante objetivo fijo) | Revisión de las líneas 202, 388 y 444 | No es un error de comportamiento: el periodo es fijo, sin deriva, y además las tareas responden al instante a `BIT_PARAR`. Pero el checklist, tal como estaba escrito, no lo contemplaba | Se acepta, con la justificación de `defensa_codigo.md`, sección 10 |
+
+**Material para la defensa:** `docs/defensa_codigo.md`, con los fragmentos del código, la evidencia medida y las preguntas probables.
+
+## Entrada 4 — Revisión de criterios y preparación de la calibración (27/11/2026)
+
+**Prompt (resumen):** "1. Hecho [commit de la Fase 4]. 2. Usa el margen para C1. C5, ¿cómo se reforzaría? 3. Prepara la guía [Fase 5]. 4. Hazlo [marco teórico]. 5. Informe en la plantilla de LaTeX; diapositivas, solo el contenido."
+
+**Decisiones del estudiante:**
+- Acepta el margen M en C1.
+- Pregunta cómo reforzar C5.
+
+**Qué hizo la IA:**
+
+| Cambio | Archivo | Justificación |
+| --- | --- | --- |
+| C1 pasa a ser `libre_reg ≥ X + M` y `huecos_reg ≥ M`, con M = 8192 B | `diseno.md` (fila C1 y sección 12.1), `guardar_log.py` | Corrige el falso positivo de la Entrada 3 (error 2). Con los logs de la Fase 4, C1 pasa a "NO CUMPLE": 0 de 10 fallos tienen margen, lo cual es correcto porque los huecos no superan 2.5 KB |
+| C5 compara además la secuencia completa de `RESERVA` y del monitor entre dos corridas | `diseno.md` (fila C5 y sección 12.2), `guardar_log.py` | Antes de proponerlo, la IA comprobó que las dos corridas de la Fase 4 son idénticas byte a byte: 24 de 24 `RESERVA` y 120 de 120 líneas del monitor, ticks incluidos. No hace falta cambiar el firmware. El alcance (Wokwi es determinista; en hardware real solo se repetiría la tendencia) queda anotado para la discusión |
+| Comentarios `[D1]` en `indice_f` y en el cálculo de `huecos_reg` | `main/main.c` | Error 4 de la Entrada 3. Solo comentarios; se recompiló con 0 advertencias |
+| Opción `--sugerir-x LOG` | `guardar_log.py` | Para cada X candidato cuenta cuántas reservas de A habrían probado C1 (`mayor < X ≤ libre_reg − M` y `huecos_reg ≥ M`), con X por debajo del bloque mayor de B menos M. Con los logs de la Fase 4 responde que **ningún X sirve**: la palanca 1 sola no alcanza |
+| `graficas.py` | nuevo | Genera tres figuras a partir de un log (`heap_mayor`, `heap_deltaf`, `heap_huecos`) con el mismo analizador que verifica C1 a C5. Paleta validada para daltonismo; series distinguibles también en gris |
+| `PASOS_FASE5.md` | nuevo | Guía de la calibración |
+
+**Error de la IA corregido durante esta entrada:** la primera versión de `heap_mayor.png` tenía la leyenda encima de los datos de A y la etiqueta de X encima de los marcadores. Se detectó al revisar la imagen y se corrigió: la leyenda va debajo de los paneles y X pasa a la leyenda.
+
+## Entrada 5 — Fase 5: calibración (27/11/2026)
+
+**Prompt (resumen):** el estudiante pegó la salida de `--sugerir-x` y de `--analizar` de sus corridas y pidió: "modifica pasos fases en base a los resultados que se muestran y los logs obtenidos".
+
+**Corridas** (los parámetros reales se leen en la primera línea de cada log):
+
+| Log | Etiqueta | Parámetros reales | Válido | huecos_reg máx | Fallos A | Contrafactual (informativo) | Decisión |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `20261122_150943` | f4_prueba1 | X=120000, R=8, VL=0 | Sí | 2 560 B | 10/12, sin margen | 1/12 | Palanca 2 |
+| `20261127_110540` | f5_vl16_obs | R=8, **VL=0** | **No**: no se recompiló | — | — | — | Repetir (paso 1) |
+| `20261127_111057` | f5_vl16_r16_obs | R=8, **VL=0** | **No**: no se recompiló | — | — | — | — |
+| `20261127_111558` | f5_vl16_r16_obs | R=16, VL=16 | **No**: incompleto | — | — | — | — |
+| `20261127_111609` | f5_vl16_r16_obs | X=120000, R=16, VL=16 | Sí | 4 892 B | 12/12, todos por capacidad (`libre_reg` < X) | **9/12** con X entre 111 104 y 114 688 B | Palancas agotadas → decisión (paso 3) |
+| _pendiente_ | f5_vl16_r8 | R=8, VL=16 | | | | | |
+
+**Error de procedimiento (no de la IA):** dos corridas etiquetadas como de vida larga se ejecutaron con el binario anterior, sin recompilar o sin reiniciar Wokwi. Lo detectó la IA al leer la línea de parámetros de cada log; el log `110540` es idéntico byte a byte al de la Fase 4.
+
+**Errores de la IA detectados y corregidos:**
+
+| # | Error | Cómo se detectó | Corrección |
+| --- | --- | --- | --- |
+| 1 | `--sugerir-x` siempre recomendaba "aplicar la palanca 2", aunque ya estuvieran aplicadas las tres. El mensaje era fijo y no leía los parámetros del log | El estudiante obtuvo el mismo consejo con VL=16 y R=16 | El script lee la línea de parámetros (`Parámetros compilados:`) e indica la palanca siguiente, o que no queda ninguna |
+| 2 | El script no permitía saber con qué parámetros se había generado un log, y por eso los errores de recompilación pasaron inadvertidos | Revisión de las primeras líneas de los logs | `Parámetros compilados:` en el resumen; la guía exige comprobarlo después de cada corrida |
+| 3 | La predicción de la sección 11.4 del diseño ("los mensajes de vida larga agrandan la ventana de huecos lo suficiente") se cumplió solo en parte: los huecos pasaron de 2.6 a 4.9 KB, pero no llegaron a M = 8 KiB | Corrida `111609` | Se documenta. Se propone el criterio contrafactual (abajo); decide el estudiante |
+
+**Hechos verificados para la nueva propuesta de C1:**
+- En `tlsf.c:45-50` (ESP-IDF v6.0): `sl_index_count = 16` para regiones de hasta 256 KiB. Por tanto, entre 64 y 128 KiB la subclase mide 65 536 / 16 = **4 096 B**, lo que coincide con todos los valores medidos (121 696 → 118 784; 113 704 → 110 592).
+- `fit_tlsf()` en `guardar_log.py` replica `tlsf_fit_size()`. El criterio contrafactual (`FALLO` con `mayor < X ≤ fit(libre_reg)`) **rechaza** el falso positivo de la Fase 4 (tick 35091: `fit(121696)` = 118 784 < X).
+
+**Pendiente del estudiante:** elegir la opción A, B o C del paso 3 de `PASOS_FASE5.md` (la IA recomienda B), hacer el commit de la Fase 4 y la corrida `f5_vl16_r8`.
+
 ## Entradas siguientes
 
 Para la Fase 4, se copia la especificación entregada a la IA tal cual, el código recibido, el resultado del checklist (comportamiento en Wokwi y búsqueda de palabras clave) y cada error con su corrección.
