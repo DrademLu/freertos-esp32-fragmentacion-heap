@@ -138,10 +138,20 @@ RESERVA,35091,A,120000,249680,118784,121696,0,FALLO
 - La región principal tenía **121 696 B libres** y **ningún hueco** (`huecos_reg = 0`): toda esa memoria estaba en un único bloque de 121 696 B, mayor que X = 120 000. Aun así, `malloc(120000)` falló.
 - **Causa: TLSF organiza los bloques libres en clases de tamaño.** Para garantizar un tiempo de reserva O(1), redondea la petición hacia arriba hasta su clase y solo busca en las clases que garantizan que el bloque alcance. Un bloque de la misma clase que la petición, aunque sea algo mayor, no se considera. Por eso `heap_caps_get_largest_free_block` informa 118 784 B, el mayor tamaño que TLSF **garantiza** poder reservar, y no 121 696 B.
 - **Verificado en el código fuente de ESP-IDF v6.0:** `components/heap/multi_heap.c:434` calcula `largest_free_block = tlsf_fit_size(...)`. `tlsf_fit_size` (`components/heap/tlsf/tlsf.c:246`) redondea hacia abajo al intervalo de la subclase, con el comentario *"because it's GoodFit, allocable size is one range lower"*. Con los datos medidos: 121 696 B redondeado a múltiplos de 4096 da 118 784 B. Es decir, entre 64 KiB y 128 KiB las subclases miden 4 KiB.
-- **Consecuencia:** esa reserva falló por estar casi en el límite de la región y por el redondeo de clases de TLSF, **no por fragmentación**. Por eso el C1 de esta corrida es un falso positivo y se corrige en la Fase 5 (bitácora, Entrada 3).
+- **Consecuencia:** esa reserva falló por estar casi en el límite de la región y por el redondeo de clases de TLSF, **no por fragmentación**. Por eso el C1 de esta corrida era un falso positivo (bitácora, Entrada 3). El C1 final lo descarta: exige `mayor < X ≤ fit(libre_reg)`, y aquí `fit(121696)` = 118 784 < X = 120 000. Es decir, ni con la memoria unida habría cabido X, así que el fallo no es por fragmentación.
 - **Para la discusión:** TLSF elige un tiempo acotado (bueno para tiempo real) a cambio de no aprovechar la memoria al máximo. Es la misma tensión entre tiempo y memoria del artículo de Masmano et al.
 
 ---
+
+## 12. La pregunta incómoda: "¿no cambiaron C1 después de ver los datos?"
+
+Sí, y se declara. La respuesta tiene tres partes:
+
+1. **Por qué hizo falta.** Las tres palancas registradas (X, vida larga y R = 16) se aplicaron en orden. Los huecos llegaron a 4.9 KB, y el margen M = 8 KiB, elegido a mano como dos subclases, resultó inalcanzable (bitácora, Entrada 5).
+2. **Por qué el criterio nuevo no está ajustado a los datos.** Sale del código del asignador: `fit()` replica `tlsf_fit_size()` (`tlsf.c:246`, 16 subclases según `tlsf.c:45-50`). Responde exactamente a la pregunta "¿habría cabido X si la memoria libre estuviera unida?". Además, sigue rechazando el falso positivo de la Fase 4.
+3. **Qué muestra.** Con la misma regla en todas las corridas, los fallos por fragmentación pasan de 1 a 6 y a 9 de 12 al añadir las palancas. La fragmentación es moderada (≤ 4.9 KB), pero suficiente porque la región trabaja con poco margen.
+
+Evidencia en pantalla: `docs/capturas/f5_reserva_fallo.png`, con las líneas de los ticks 50091 (FALLO), 55091 (OK) y 60091 (FALLO).
 
 ## Preguntas rápidas (respuesta en una línea)
 
