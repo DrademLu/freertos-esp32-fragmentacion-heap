@@ -2,6 +2,8 @@
 
 Proyecto final del módulo de sistemas embebidos con RTOS (Universidad de Cuenca), **Tema 3: gestión de memoria en FreeRTOS y ESP-IDF**. La demostración corre en el simulador Wokwi, sobre un ESP32 con ESP-IDF y FreeRTOS, y usa el circuito del curso (`diagram.json`) sin componentes nuevos: solo necesita el monitor serie.
 
+**Entregables de la guía en este repositorio:** `diagram.json` y `wokwi.toml` (circuito y simulación) · **tabla de diseño** en [`docs/diseno.md`](docs/diseno.md) (sección 3, tareas; sección 4, recursos; sección 0, decisiones D1 a D13, registrada antes de usar la IA) · código comentado en [`main/main.c`](main/main.c) · este README, con [lo que se debe observar](#qué-se-debe-observar-en-el-monitor-serie) · diagramas de arquitectura en [`docs/arquitectura_diagramas.md`](docs/arquitectura_diagramas.md).
+
 ## Qué demuestra
 
 El mismo flujo de mensajes del nodo de monitoreo del curso (lecturas del sensor y registros que circulan por colas) se ejecuta dos veces:

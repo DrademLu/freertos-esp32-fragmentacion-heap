@@ -2,9 +2,30 @@
 
 Herramienta: Claude Code (modelo Claude Opus 5.5) en VS Code. Cada entrada registra qué se pidió, qué entregó la IA, qué se verificó y qué errores se detectaron y corrigieron.
 
+**Cómo leer los prompts.** El campo **Prompt literal** transcribe lo que el estudiante escribió en la conversación, sin retoques; algunos se resumen y así se indica. Varios de esos mensajes son breves porque se apoyaban en documentos ya entregados a la IA (la guía, el plan, `diseno.md` o los logs). Para que el requerimiento se entienda sin la conversación, el campo **Requerimiento técnico** lo expresa en términos técnicos: entradas, restricciones y salidas esperadas. Esa reformulación se redactó el 30/11/2026, a partir de lo que efectivamente se pidió y de los documentos adjuntos; **no es el texto que recibió la IA**. La única excepción es la Entrada 3, cuyo prompt literal ya es la especificación técnica completa.
+
+**Recuento de errores o supuestos de la IA (al 28/11/2026): 13.** No se cuentan las verificaciones ni las decisiones aceptadas.
+
+| Entrada | Errores o supuestos | Cuáles |
+| --- | --- | --- |
+| 1 (Fase 1) | 4 | Versión de ESP-IDF asumida; circuito supuesto sin verificar; predicción F ≈ 0 (medido 0.434); afirmación de que el pool solo afectaba a B |
+| 2 (Fase 3) | 1 | El primer C1 no distinguía la fragmentación de la división en regiones |
+| 3 (Fase 4) | 4 | Patrones del checklist con falsos positivos; C1 con falso positivo (redondeo de TLSF); estimación de memoria sin las pilas estáticas; faltaba la etiqueta [D1]. El uso de `esperar_periodo` se aceptó (no es error) |
+| 4 (criterios) | 1 | Leyenda de la figura encima de los datos |
+| 5 (Fase 5) | 3 | `--sugerir-x` con un consejo fijo; el script no registraba los parámetros del log; la predicción de que la vida larga bastaba para alcanzar M |
+
 ## Entrada 1 — Fase 1: preparación del entorno (21/11/2026)
 
-**Prompt:** "Ocupo llevar a cabo este proyecto [guía], para el cual está planteado el siguiente plan [plan Tema 3]… primero será necesario empezar el plan de trabajo."
+**Prompt literal:** "Ocupo llevar a cabo este proyecto [guía], para el cual está planteado el siguiente plan [plan Tema 3]… primero será necesario empezar el plan de trabajo."
+
+**Requerimiento técnico:**
+- *Entradas:* `Proyecto_Final_SEmbebidos_RTOS.pdf` (Tema 3, Tabla 1) y `Proyecto_Final_RTOS_Tema3.md` (plan, fases e hipótesis).
+- *Tarea:* ejecutar la Fase 1 del plan (entorno), sin escribir todavía el firmware de la demostración, que depende del diseño registrado.
+- *Restricciones:* C con ESP-IDF y FreeRTOS, sin APIs de Arduino; partir del `diagram.json` del curso, sin componentes nuevos; target `esp32`.
+- *Salidas esperadas:*
+  1. Proyecto ESP-IDF compilable (`CMakeLists.txt`, `sdkconfig.defaults`, `wokwi.toml` apuntando a `build/`).
+  2. Firmware de prueba que valide las métricas que usará la demo: `heap_caps_print_heap_info(MALLOC_CAP_8BIT)`, `heap_caps_get_free_size()`, `heap_caps_get_largest_free_block()`, y una prueba controlada de huecos que confirme que `mayor` reacciona a la fragmentación.
+  3. Registro de los hechos verificados del entorno y una guía de comprobación manual en Wokwi.
 
 **Qué entregó la IA:**
 - La estructura del proyecto ESP-IDF (`CMakeLists.txt`, `sdkconfig.defaults`, `wokwi.toml`).
@@ -26,7 +47,17 @@ Herramienta: Claude Code (modelo Claude Opus 5.5) en VS Code. Cada entrada regis
 
 ## Entrada 2 — Fase 3: diseño de la demostración (22/11/2026)
 
-**Prompt:** "…revisa la guía, el punto 3 es el que estamos trabajando, y el plan de trabajo… de manera que continuemos por el camino que mejor se ajuste a lo solicitado."
+**Prompt literal:** "…revisa la guía, el punto 3 es el que estamos trabajando, y el plan de trabajo… de manera que continuemos por el camino que mejor se ajuste a lo solicitado."
+
+**Requerimiento técnico:**
+- *Entradas:* sección III.2 de la guía ("tabla de tareas, mecanismos y resultado esperado, registrada en el repositorio antes de generar código"), la demostración mínima del Tema 3 ("provocar fragmentación con asignaciones de tamaño variable y mostrar la solución con memoria estática o pools"), la tabla de diseño del plan y los hechos medidos en la Fase 1 (F₀ = 0.434, cuatro regiones no contiguas).
+- *Tarea:* redactar `docs/diseno.md` para que el estudiante lo revise y lo registre antes de pedir código.
+- *Contenido exigido:*
+  1. Tabla de tareas (nombre, prioridad, núcleo, periodo) y de recursos (colas, *pool*, pilas, memoria estimada).
+  2. Decisiones numeradas (D1…Dn), cada una con alternativa y justificación, para aceptarlas o rechazarlas una por una.
+  3. Hipótesis falsable para los escenarios A (`malloc`/`free` de tamaño variable) y B (*pool* estático de bloques fijos).
+  4. Formato exacto de la salida serie y criterios de verificación C1…C6 comprobables en el log.
+  5. Parámetros como `#define` y palancas de calibración de X fijadas de antemano.
 
 **Qué entregó la IA:** un borrador de `docs/diseno.md` basado en la tabla del plan y ajustado con los hallazgos de la Fase 1. Los cambios respecto al plan son:
 - Colas estáticas en los dos escenarios.
@@ -50,7 +81,77 @@ Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 
 ## Entrada 3 — Fase 4: código de la demostración (22/11/2026)
 
-**Prompt:** la especificación del paso 1 de `PASOS_FASE4.md`, pegada tal cual y sin cambios en la misma conversación de Claude Code (no en una nueva, como recomendaba la guía de la fase).
+**Prompt literal:** la especificación del paso 1 de `PASOS_FASE4.md`, pegada tal cual y sin cambios en la misma conversación de Claude Code (no en una nueva, como recomendaba la guía de la fase). Texto completo:
+
+```text
+Genera el firmware de la demostración descrita en docs/diseno.md (léelo completo antes de empezar;
+es el diseño registrado y NO se puede cambiar). Si algo del diseño es imposible o ambiguo, dilo y
+pregunta en lugar de cambiarlo.
+
+Entorno: ESP-IDF v6.0, C, ESP32 en Wokwi. Prohibido usar APIs de Arduino (setup, loop, delay, Serial).
+Archivos que debes generar o sustituir:
+  - main/main.c (sustituye la prueba de la Fase 1; esa prueba queda en el historial de git)
+  - sdkconfig.defaults solo si hace falta algo más que CONFIG_FREERTOS_HZ=1000 (justifícalo)
+  - guardar_log.py (ver al final)
+
+Parámetros: todos como #define al inicio de main.c, con los nombres y valores de la sección 9 de
+diseno.md (TAM_MIN, TAM_MAX, SEMILLA, PERIODO_PRODUCTOR_MS, RETENCION_MAX, VIDA_LARGA_CADA,
+VIDA_LARGA_CICLOS, POOL_N, POOL_TAM_BLOQUE, X_RESERVA, DURACION_ESCENARIO_S) y DEMO_ESCENARIO
+(A, B o AB; por defecto AB).
+
+Tareas: exactamente las de la sección 3 (nombre, prioridad, núcleo y periodo). Pilas de 3072 B
+(en ESP-IDF el tamaño va en BYTES). En A se crean con xTaskCreatePinnedToCore; en B, con
+xTaskCreateStatic y buffers estáticos (StaticTask_t y StackType_t[3072]), fijadas al mismo núcleo.
+Colas qMensajes (32) y qLibres (POOL_N) con xQueueCreateStatic en los dos escenarios.
+
+Generador pseudoaleatorio: LCG propio de 32 bits, x = 1664525*x + 1013904223, usando los bits altos.
+Cada tarea tiene su propio estado inicializado con SEMILLA, para que la secuencia no dependa de la
+planificación. No usar rand(). Tamaño = TAM_MIN + valor % (TAM_MAX - TAM_MIN + 1).
+
+tConsumidor: un "ciclo" es un mensaje recibido. Guarda los mensajes retenidos en un arreglo local
+con un contador de ciclos restantes (1..RETENCION_MAX, o VIDA_LARGA_CICLOS para 1 de cada
+VIDA_LARGA_CADA mensajes si VIDA_LARGA_CADA > 0). Si el arreglo se llena, libera el mensaje de
+inmediato y lo cuenta en un contador aparte que se imprime en el RESUMEN.
+
+Escenario A: el productor hace malloc(tamaño exacto) y comprueba NULL (si es NULL, cuenta en
+"perdidos" y sigue). El consumidor hace free().
+Escenario B: pool estático de POOL_N x POOL_TAM_BLOQUE en .bss; al inicio se cargan todos los
+punteros en qLibres. El productor toma un bloque con xQueueReceive(qLibres, &p, 0); si no hay,
+cuenta en "perdidos". El consumidor devuelve el bloque con xQueueSend a qLibres. NUNCA free() sobre
+un bloque del pool.
+
+tReservaGrande: justo antes de malloc(X_RESERVA) mide libre y mayor (heap_caps_get_free_size y
+heap_caps_get_largest_free_block con MALLOC_CAP_8BIT), y libre_reg y huecos_reg con
+heap_caps_walk(MALLOC_CAP_8BIT, ...):
+  - región principal = la región con mayor (end - start) según walker_heap_into_t;
+  - libre_reg = suma de los bloques libres de esa región; mayor_reg = su bloque libre más grande;
+    huecos_reg = libre_reg - mayor_reg;
+  - el callback solo acumula en una estructura (sin printf ni malloc dentro) y devuelve true.
+Después llama a malloc(X_RESERVA), comprueba NULL, imprime la línea RESERVA, escribe el bloque con
+memset y lo libera.
+
+Salida serie: exactamente los formatos de la sección 5 de diseno.md (encabezado,
+heap_caps_print_heap_info al arrancar, línea ESCENARIO, línea SEMILLA, CSV de tMonitor cada 1 s
+con su encabezado, línea RESERVA, línea LIMPIEZA,A,libre,mayor tras la limpieza de A, líneas
+RESUMEN) y una línea final "FIN DE LA DEMO". F con 3 decimales. %zu para size_t y PRIu32 para
+uint32_t. hwm = el mínimo de uxTaskGetStackHighWaterMark (bytes) de las cuatro tareas.
+La línea SEMILLA calcula la suma de los 100 primeros tamaños con un LCG aparte, para que no
+dependa de la ejecución.
+
+Secuencia y limpieza (sección 6): app_main orquesta. Al terminar cada escenario se avisa a las
+tareas que paren (por ejemplo, con un event group estático). El productor deja de producir, el
+consumidor vacía qMensajes y libera todo lo retenido, tReservaGrande libera X si lo tiene, y cada
+tarea confirma y termina. Entre A y B no debe quedar memoria perdida (comprobar con LIMPIEZA).
+
+Comentarios: comenta cada decisión de memoria y marca con la etiqueta [Dn] de la sección 0 de
+diseno.md la línea donde se aplica cada decisión (por ejemplo, // [D7] cola estática...).
+
+guardar_log.py: se conecta a rfc2217://localhost:4000 (reintenta hasta que la simulación esté
+corriendo), guarda el log en logs/log_AAAAMMDD_HHMMSS_<etiqueta>.txt, se detiene con
+"FIN DE LA DEMO" o Ctrl+C, separa las líneas CSV y RESERVA en dos .csv y escribe un resumen con
+la comprobación de C1 a C5 tal como están definidos en la sección 8 de diseno.md. Debe poder
+analizar un log ya guardado con --analizar. Solo usa pyserial (incluido en el Python de ESP-IDF).
+```
 
 **Comprobación previa de la IA:** antes de generar código verificó que el diseño estaba registrado (commit `4ae7b33`, 22/11 14:35, ya subido) y leyó `docs/diseno.md` completo. También comprobó en el código fuente de ESP-IDF v6.0 que `heap_caps_walk` y `xTaskCreateStaticPinnedToCore` existen, que `StackType_t` es `uint8_t` (3072 elementos = 3072 B) y que `heap_caps_walk` mantiene el heap bloqueado mientras llama al *callback*.
 
@@ -129,7 +230,15 @@ Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 
 ## Entrada 4 — Revisión de criterios y preparación de la calibración (27/11/2026)
 
-**Prompt (resumen):** "1. Hecho [commit de la Fase 4]. 2. Usa el margen para C1. C5, ¿cómo se reforzaría? 3. Prepara la guía [Fase 5]. 4. Hazlo [marco teórico]. 5. Informe en la plantilla de LaTeX; diapositivas, solo el contenido."
+**Prompt literal (resumen):** "1. Hecho [commit de la Fase 4]. 2. Usa el margen para C1. C5, ¿cómo se reforzaría? 3. Prepara la guía [Fase 5]. 4. Hazlo [marco teórico]. 5. Informe en la plantilla de LaTeX; diapositivas, solo el contenido."
+
+**Requerimiento técnico:**
+1. **Commit de la Fase 4** registrado (`410a42f`). No requiere acción de la IA.
+2. **C1 con margen.** Redefinir C1 con un margen M = 8192 B, mayor que la subclase de TLSF (4096 B) y que cualquier mensaje: una reserva fallida solo prueba fragmentación si `libre_reg ≥ X + M` y `huecos_reg ≥ M`. Actualizar `diseno.md` (fila C1 y sección 12.1, con fecha) y la función `c1()` de `guardar_log.py`.
+3. **C5 reforzado.** Proponer cómo reforzarlo: `suma100` sale de un LCG aparte y es constante por construcción, así que no prueba que el flujo se repita.
+4. **Guía de la Fase 5** (`PASOS_FASE5.md`): procedimiento de calibración con las palancas en el orden registrado (X dentro de la ventana → `VIDA_LARGA_CADA = 16` → `RETENCION_MAX = 16`), con recompilación y verificación del log después de cada cambio.
+5. **Marco teórico** (Sección II del informe): heap_1 a heap_5 frente a `heap_caps`/`multi_heap` (TLSF, comprobado en el código de v6.0), IRAM/DRAM/PSRAM y `MALLOC_CAP_*`, fragmentación interna y externa con el índice F, y asignación estática frente a dinámica.
+6. **Informe** en la plantilla IEEEtran del curso, con valores pendientes marcados con `\pend{}`, y **contenido de las diapositivas**, sin diseño gráfico.
 
 **Decisiones del estudiante:**
 - Acepta el margen M en C1.
@@ -150,7 +259,15 @@ Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 
 ## Entrada 5 — Fase 5: calibración (27/11/2026)
 
-**Prompt (resumen):** el estudiante pegó la salida de `--sugerir-x` y de `--analizar` de sus corridas y pidió: "modifica pasos fases en base a los resultados que se muestran y los logs obtenidos".
+**Prompt literal (resumen):** el estudiante pegó la salida de `--sugerir-x` y de `--analizar` de sus corridas y pidió: "modifica pasos fases en base a los resultados que se muestran y los logs obtenidos".
+
+**Requerimiento técnico:**
+- *Entradas:* salidas de `guardar_log.py --analizar` y `--sugerir-x` sobre las corridas de calibración (`logs/log_20261127_*`).
+- *Tarea:* actualizar `PASOS_FASE5.md` según lo medido.
+  1. Validar cada log con su línea de parámetros (`X_RESERVA`, `R`, `VIDA_LARGA_CADA`) y descartar las corridas que no correspondan al binario esperado.
+  2. Determinar qué palanca sigue, o si ya se agotaron.
+  3. Si C1 sigue sin cumplirse con todas las palancas, proponer alternativas justificadas con el comportamiento del asignador (`tlsf_fit_size()`, `multi_heap.c`) para que el estudiante decida.
+  4. Proponer el valor final de X y las corridas definitivas para C5.
 
 **Corridas** (los parámetros reales se leen en la primera línea de cada log):
 
@@ -187,7 +304,3 @@ Se revisaron D9 y D12. Todos los parámetros pasan a ser `#define`.
 - Completó los [F5] de la presentación.
 
 **Observación para la discusión:** con el criterio contrafactual, incluso la corrida sin palancas tiene 1 fallo atribuible a la fragmentación (tick 50091 de f4). Por eso C1 por sí solo no mide cuánta fragmentación hay: el dato que lo cuantifica es el recuento 1 → 6 → 9 de 12.
-
-## Entradas siguientes
-
-Para la Fase 4, se copia la especificación entregada a la IA tal cual, el código recibido, el resultado del checklist (comportamiento en Wokwi y búsqueda de palabras clave) y cada error con su corrección.
